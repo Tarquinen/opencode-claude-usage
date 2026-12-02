@@ -9,7 +9,7 @@ Shows your Claude subscription usage in the OpenCode Desktop session header: the
 
 ## Installation
 
-Requires OpenCode Desktop 2.3.0 or newer on Linux or Windows. macOS is not supported, because Claude Code keeps its login in the Keychain there.
+Requires OpenCode Desktop 2.3.0 or newer on Linux, macOS or Windows. On macOS the login is read from the Keychain, where Claude Code keeps it.
 
 1. Install Claude Code and sign in with `claude auth login`. An existing login is reused.
 2. Install the plugin:
@@ -21,6 +21,8 @@ Requires OpenCode Desktop 2.3.0 or newer on Linux or Windows. macOS is not suppo
 The usage bars appear in the header of every session. Hover or click them for details.
 
 Extra accounts are picked up from any `~/.claude-*` folder, such as one signed in with `CLAUDE_CONFIG_DIR="$HOME/.claude-2" claude auth login`.
+
+An account's login expires after a few hours without use, and the plugin never renews it, because that could sign the account out of Claude Code. Until Claude Code next uses the account, its bars show the last numbers read, marked "Last checked".
 
 ## Updating
 

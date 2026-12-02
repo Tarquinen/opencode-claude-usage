@@ -15,19 +15,32 @@ local STALE_MS = 15 * 60 * 1000
 
 -- Plugins cannot read files outside the workspace, so a small shell script reads the Claude Code
 -- config folders (~/.claude, ~/.claude-1, and so on). For each signed-in folder it prints three
--- lines: the folder, its credentials file on one line, and the first email in its profile.
+-- lines: the folder, its credentials on one line, and the first email in its profile.
 local READ_SCRIPT = [[
 for dir in "$HOME/.claude" "$HOME"/.claude-*; do
-    [ -f "$dir/.credentials.json" ] || continue
-    printf 'dir\t%s\n' "$dir"
-    printf 'credentials\t%s\n' "$(tr -d '\n' < "$dir/.credentials.json")"
-    # The default folder keeps its profile one level up, in ~/.claude.json.
-    profile="$dir/.claude.json"
-    if [ ! -f "$profile" ] && [ "$dir" = "$HOME/.claude" ]; then
-        profile="$HOME/.claude.json"
+    [ -d "$dir" ] || continue
+    credentials=""
+    if [ -f "$dir/.credentials.json" ]; then
+        credentials="$(tr -d '\n' < "$dir/.credentials.json")"
+    elif [ "$(uname)" = "Darwin" ]; then
+        # macOS keeps the login in the Keychain. Every folder but the default has its own item,
+        # named after a hash of its path.
+        service="Claude Code-credentials"
+        if [ "$dir" != "$HOME/.claude" ]; then
+            service="$service-$(printf '%s' "$dir" | shasum -a 256 | cut -c 1-8)"
+        fi
+        credentials="$(security find-generic-password -s "$service" -w 2>/dev/null | tr -d '\n')"
     fi
-    if [ -f "$profile" ]; then
-        printf 'email\t%s\n' "$(grep -o '"emailAddress" *: *"[^"]*"' "$profile" | head -n 1)"
+    [ -n "$credentials" ] || continue
+    printf 'dir\t%s\n' "$dir"
+    printf 'credentials\t%s\n' "$credentials"
+    email="$(grep -o '"emailAddress" *: *"[^"]*"' "$dir/.claude.json" 2>/dev/null | head -n 1)"
+    # The default folder keeps its profile one level up, in ~/.claude.json.
+    if [ -z "$email" ] && [ "$dir" = "$HOME/.claude" ]; then
+        email="$(grep -o '"emailAddress" *: *"[^"]*"' "$HOME/.claude.json" 2>/dev/null | head -n 1)"
+    fi
+    if [ -n "$email" ]; then
+        printf 'email\t%s\n' "$email"
     fi
 done
 ]]

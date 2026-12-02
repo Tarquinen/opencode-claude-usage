@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process"
+import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import path from "node:path"
@@ -48,6 +50,42 @@ async function readJson(file: string): Promise<unknown> {
   }
 }
 
+/** The Keychain item Claude Code keeps a config folder's login in on macOS. */
+function keychainService(dir: string) {
+  if (dir === path.join(homedir(), ".claude")) {
+    return "Claude Code-credentials"
+  }
+  // Every folder but the default has its own item, named after a hash of its path.
+  const hash = createHash("sha256").update(dir).digest("hex").slice(0, 8)
+  return `Claude Code-credentials-${hash}`
+}
+
+function readKeychain(service: string): Promise<unknown> {
+  return new Promise((resolve) => {
+    const args = ["find-generic-password", "-s", service, "-w"]
+    execFile("/usr/bin/security", args, { timeout: 10_000 }, (error, stdout) => {
+      if (error) {
+        resolve(undefined)
+        return
+      }
+      try {
+        resolve(JSON.parse(stdout))
+      } catch {
+        resolve(undefined)
+      }
+    })
+  })
+}
+
+/** A config folder's login: its `.credentials.json`, or on macOS its Keychain item. */
+async function readCredentials(dir: string): Promise<unknown> {
+  const fromFile = await readJson(path.join(dir, ".credentials.json"))
+  if (fromFile !== undefined || process.platform !== "darwin") {
+    return fromFile
+  }
+  return readKeychain(keychainService(dir))
+}
+
 /** Every Claude Code config folder that is signed in: `~/.claude`, `~/.claude-1`, and so on. */
 async function findConfigDirs() {
   const home = homedir()
@@ -60,7 +98,7 @@ async function findConfigDirs() {
       continue
     }
     const dir = path.join(home, name)
-    const credentials = await readJson(path.join(dir, ".credentials.json"))
+    const credentials = await readCredentials(dir)
     if (credentials !== undefined) {
       dirs.push(dir)
     }
@@ -86,7 +124,7 @@ async function readEmail(dir: string) {
 
 /** The account's limits, or undefined when they cannot be read right now. */
 async function fetchLimits(dir: string): Promise<Limit[] | undefined> {
-  const credentials = Schema.decodeUnknownOption(Credentials)(await readJson(path.join(dir, ".credentials.json")))
+  const credentials = Schema.decodeUnknownOption(Credentials)(await readCredentials(dir))
   if (credentials._tag === "None") {
     return undefined
   }
