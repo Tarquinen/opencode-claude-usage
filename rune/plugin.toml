@@ -3,8 +3,8 @@ name = "Claude usage"
 version = "0.1.0"
 contract = "1.0"
 description = "Shows how much of each Claude subscription limit is used, in the session header"
-entry = "init.luau"
-app = "app.luau"
+entry = "init.js"
+app = "app.js"
 os = ["linux", "macos"]
 homepage = "https://github.com/Tarquinen/opencode-claude-usage"
 
