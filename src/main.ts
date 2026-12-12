@@ -5,11 +5,12 @@ import { homedir } from "node:os"
 import path from "node:path"
 import type { Plugin } from "@opencode/plugin/gui"
 import { Schema } from "effect"
-import { Account, Usage, type Limit } from "./contract"
+import { fetchChatGptUsage, readChatGptLogins, type ChatGptLogin } from "./chatgpt"
+import { Account, Usage, type Limit, type Provider } from "./contract"
 
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 const POLL_MS = 5 * 60 * 1000
-// Anthropic rate limits this endpoint, so a click cannot check more often than this.
+// Anthropic rate limits its endpoint, so a click cannot check more often than this.
 const MIN_GAP_MS = 30 * 1000
 // Anthropic often answers 429 here, so one failed check does not make the numbers stale.
 const STALE_MS = 15 * 60 * 1000
@@ -193,9 +194,46 @@ export const main: Plugin.MainSetup = (ctx) => {
       stored.set(await readAccounts())
       provider.changed()
     } catch (cause) {
-      ctx.log.write("warn", "claude usage check failed", { error: String(cause) })
+      ctx.log.write("warn", "usage check failed", { error: String(cause) })
     }
     checking = false
+  }
+
+  /** The account as it reads now: fresh `limits`, or what the last good check found when `limits` is undefined. */
+  function toAccount(provider: Provider, dir: string, email: string, limits: Limit[] | undefined): Account {
+    if (limits) {
+      return { provider, dir, email, limits, checkedAt: Date.now(), stale: false }
+    }
+
+    let before: Account | undefined
+    for (const account of stored.value) {
+      if (account.dir === dir) {
+        before = account
+      }
+    }
+    const checkedAt = before?.checkedAt ?? 0
+    return {
+      provider,
+      dir,
+      email: email || before?.email || "",
+      limits: before?.limits ?? [],
+      checkedAt,
+      stale: Date.now() - checkedAt > STALE_MS,
+    }
+  }
+
+  /** The ChatGPT logins OpenCode stores, or undefined while its server is not running yet. */
+  async function findChatGptLogins(): Promise<ChatGptLogin[] | undefined> {
+    const server = ctx.serverEndpoints.get("sidecar")
+    if (!server) {
+      return undefined
+    }
+    try {
+      return await readChatGptLogins(server)
+    } catch (cause) {
+      ctx.log.write("warn", "chatgpt login read failed", { error: String(cause) })
+      return undefined
+    }
   }
 
   async function readAccounts() {
@@ -209,26 +247,28 @@ export const main: Plugin.MainSetup = (ctx) => {
       } catch (cause) {
         ctx.log.write("warn", "claude usage check failed", { dir, error: String(cause) })
       }
+      accounts.push(toAccount("claude", dir, email, limits))
+    }
 
-      if (limits) {
-        accounts.push({ dir, email, limits, checkedAt: Date.now(), stale: false })
-        continue
-      }
-
-      let before: Account | undefined
+    const logins = await findChatGptLogins()
+    if (logins === undefined) {
+      // OpenCode could not say which logins it has, so keep the ChatGPT accounts shown before.
       for (const account of stored.value) {
-        if (account.dir === dir) {
-          before = account
+        if (account.provider === "chatgpt") {
+          accounts.push(toAccount("chatgpt", account.dir, account.email, undefined))
         }
       }
-      const checkedAt = before?.checkedAt ?? 0
-      accounts.push({
-        dir,
-        email,
-        limits: before?.limits ?? [],
-        checkedAt,
-        stale: Date.now() - checkedAt > STALE_MS,
-      })
+      return accounts
+    }
+    for (const login of logins) {
+      const dir = `opencode:${login.id}`
+      let usage: { email: string; limits: Limit[] } | undefined
+      try {
+        usage = await fetchChatGptUsage(login)
+      } catch (cause) {
+        ctx.log.write("warn", "chatgpt usage check failed", { dir, error: String(cause) })
+      }
+      accounts.push(toAccount("chatgpt", dir, usage?.email ?? "", usage?.limits))
     }
     return accounts
   }

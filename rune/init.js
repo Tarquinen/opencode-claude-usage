@@ -103,6 +103,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Popover = ctx.GetService("Popover")
   const Contracts = ctx.GetService("Contracts")
   const Theme = ctx.GetService("Theme")
+  const Servers = ctx.GetService("Servers")
 
   /** @type {StoreValue<import("./shared").Account[]>} */
   const stored = Store.Value(shared.STORE, [])
@@ -118,6 +119,34 @@ module.exports = plugin.defineWindow((ctx) => {
     while (true) {
       await task.wait(60)
       changed.Fire()
+    }
+  })
+
+  // Tells the app half which server this window works with, so it can show the ChatGPT login
+  // stored there, such as another machine's when this window is connected to it. Returns false
+  // while the app half is not ready.
+  function reportServer() {
+    /** @type {import("./shared").Api | null} */
+    const api = app.Get()
+    if (app.State() !== "active" || !api) {
+      return false
+    }
+    const key = Servers.Current()
+    if (key) {
+      api.useServer(key)
+    }
+    return true
+  }
+  Servers.Changed.Connect(() => {
+    reportServer()
+  })
+  task.spawn(async () => {
+    while (true) {
+      if (reportServer()) {
+        await task.wait(60)
+      } else {
+        await task.wait(2)
+      }
     }
   })
 
@@ -150,6 +179,23 @@ module.exports = plugin.defineWindow((ctx) => {
       return I18n.T("limit.weekly")
     }
     return limit.model
+  }
+
+  // The card's heading: the provider, then the email, so a Claude and a ChatGPT login on one email
+  // read apart.
+  /** @param {import("./shared").Account} account */
+  function accountName(account) {
+    if (account.provider === "chatgpt") {
+      if (account.email !== "") {
+        return `${I18n.T("provider.chatgpt")} · ${account.email}`
+      }
+      return I18n.T("provider.chatgpt")
+    }
+    let name = account.dir
+    if (account.email !== "") {
+      name = account.email
+    }
+    return `${I18n.T("provider.claude")} · ${name}`
   }
 
   /**
@@ -261,12 +307,8 @@ module.exports = plugin.defineWindow((ctx) => {
           if (account.stale) {
             dim = 0.5
           }
-          let name = account.dir
-          if (account.email !== "") {
-            name = account.email
-          }
           /** @type {UiNode[]} */
-          const lines = [ui.text(name, NAME)]
+          const lines = [ui.text(accountName(account), NAME)]
           for (const limit of shownLimits(account)) {
             const percent = percentNow(limit, now)
             lines.push(

@@ -119,6 +119,17 @@ function UsageButton() {
     return limit.model
   }
 
+  // The card's heading: the provider, then the email, so a Claude and a ChatGPT login on one email read apart.
+  const accountName = (account: Account) => {
+    if (account.provider === "chatgpt") {
+      if (account.email) {
+        return `${ctx.t("provider.chatgpt")} · ${account.email}`
+      }
+      return ctx.t("provider.chatgpt")
+    }
+    return `${ctx.t("provider.claude")} · ${account.email || account.dir}`
+  }
+
   const resetIn = (limit: Limit) => {
     if (!limit.resetsAt || Date.parse(limit.resetsAt) <= now()) {
       return ctx.t("reset.none")
@@ -144,7 +155,7 @@ function UsageButton() {
       <For each={accounts()}>
         {(account) => (
           <div class="claude-usage-card" data-stale={account.stale}>
-            <div class="claude-usage-name">{account.email || account.dir}</div>
+            <div class="claude-usage-name">{accountName(account)}</div>
             <For each={shownLimits(account)}>
               {(limit) => (
                 <div class="claude-usage-row">

@@ -3,7 +3,9 @@ import { Plugin } from "@opencode/plugin/gui"
 export const definition = Plugin.define({
   i18n: {
     en: {
-      title: "Claude usage",
+      title: "Subscription usage",
+      "provider.claude": "Claude",
+      "provider.chatgpt": "ChatGPT",
       "limit.session": "5h",
       "limit.weekly": "7d",
       "reset.none": "·",
