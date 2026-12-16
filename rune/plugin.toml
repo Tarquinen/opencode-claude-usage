@@ -6,6 +6,7 @@ description = "Shows how much of each Claude and ChatGPT subscription limit is u
 entry = "init.js"
 app = "app.js"
 os = ["linux", "macos"]
+capabilities = ["process", "network"]
 homepage = "https://github.com/Tarquinen/opencode-claude-usage"
 
 [[stores]]
