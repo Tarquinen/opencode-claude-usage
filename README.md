@@ -9,7 +9,7 @@ Shows your Claude and ChatGPT subscription usage in the OpenCode Desktop session
 
 ## Installation
 
-Requires OpenCode Desktop 2.3.0 or newer on Linux, macOS or Windows. On macOS the login is read from the Keychain, where Claude Code keeps it.
+Requires OpenCode Desktop 2.6.0 or newer on Linux, macOS or Windows. On macOS the login is read from the Keychain, where Claude Code keeps it.
 
 1. Install Claude Code and sign in with `claude auth login`. An existing login is reused.
 2. Install the plugin:

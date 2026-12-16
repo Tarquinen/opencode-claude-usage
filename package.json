@@ -9,7 +9,7 @@
     "url": "https://github.com/Tarquinen/opencode-claude-usage"
   },
   "exports": {
-    "./gui-experimental": "./dist/gui-experimental.cjs"
+    "./gui-experimental": "./rune/plugin.toml"
   },
   "scripts": {
     "bundle": "vite build",
